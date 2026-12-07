@@ -33,7 +33,7 @@ begin
   if length(coalesce(p_pin, '')) < 4 then raise exception 'PIN muss mindestens 4 Zeichen haben'; end if;
   insert into jd_settings(key, value) values ('pin_hash', extensions.crypt(p_pin, extensions.gen_salt('bf')))
   on conflict (key) do update set value = excluded.value;
-  delete from jd_fail;
+  delete from jd_fail where at is not null;
   return 'PIN gesetzt';
 end $$;
 revoke all on function public.jd_set_pin(text) from public, anon, authenticated;
@@ -128,7 +128,7 @@ begin
     end if;
     insert into jd_settings(key, value) values ('tv_seen', now()::text) on conflict (key) do update set value = excluded.value;
     select coalesce(jsonb_agg(cmd order by id), '[]') into cmds from jd_commands;
-    delete from jd_commands;
+    delete from jd_commands where id is not null;   -- Supabase erlaubt übers Internet kein DELETE ohne WHERE
     delete from jd_entries where date < current_date - 35;
     delete from jd_absent where date < current_date - 35;
     return jd_state() || jsonb_build_object('commands', cmds);
