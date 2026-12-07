@@ -76,7 +76,6 @@
   </div>
   <div style="display:flex;gap:10px;align-items:center">
     <span class="hint" id="updmsg"></span>
-    <button class="primary big" onclick="reloadTv()">⟳ Bildschirm aktualisieren</button>
   </div>
 </header>
 
@@ -84,13 +83,6 @@
   <section class="card">
     <h2>Live-Bild Fernseher <span class="hint" id="shotage"></span></h2>
     <div class="screen" id="screen">Bild wird geladen …</div>
-    <div class="week">
-      <button id="wback" onclick="week(-1)">‹ Woche zurück</button>
-      <b id="kw">KW –</b>
-      <button id="wnext" onclick="week(1)">Woche vor ›</button>
-      <button id="wnow" onclick="week(0, true)">Diese Woche</button>
-    </div>
-    <div class="hint" style="text-align:center;margin-top:6px">Der Fernseher springt nach 30 Min. von selbst zurück auf die aktuelle Woche · Bild wird etwa jede Minute aktualisiert</div>
   </section>
 
   <section style="display:flex;flex-direction:column;gap:16px">
@@ -121,10 +113,6 @@
     </div>
   </section>
 
-  <section class="card full">
-    <h2>Mitarbeiterplanung <span class="hint">✓/✗ = da / nicht da (Abwesende sind an dem Tag ausgeblendet) · „Am TV“ = Spalte überhaupt anzeigen</span></h2>
-    <table id="plan"></table>
-  </section>
 </main>
 
 <script>
@@ -161,7 +149,7 @@ function online(ok, text) { $("dot").className = "dot " + (ok ? "on" : "off"); $
 function weekDays() {
   const d = new Date(); d.setHours(12, 0, 0, 0);
   if (d.getDay() === 0) d.setDate(d.getDate() + 1);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * (st.weekOffset || 0));
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 0);
   const out = [];
   for (let i = 0; i < 6; i++) { const x = new Date(d); x.setDate(d.getDate() + i); out.push({ date: iso(x), label: WD[i] + ", " + String(x.getDate()).padStart(2, "0") + "." + String(x.getMonth() + 1).padStart(2, "0") + "." }); }
   return out;
@@ -184,10 +172,7 @@ function endTime(from, dur) { const [h, m] = from.split(":").map(Number); const 
 function dayLabel(date) { const d = new Date(date + "T12:00:00"); return WD[(d.getDay() + 6) % 7] + ", " + date.slice(8, 10) + "." + date.slice(5, 7) + "."; }
 
 function render() {
-  const week = weekDays(), off = st.weekOffset || 0, today = iso(new Date());
-  $("wnext").disabled = off >= 1; $("wback").disabled = off <= -4; $("wnow").disabled = off === 0;
-  $("kw").style.color = off ? "#E97D08" : "";
-  $("kw").textContent = (off ? "Vorschau " : "") + "KW " + kw(week[0].date) + " · " + week[0].label.slice(4) + "–" + week[5].label.slice(4);
+  const week = weekDays(), today = iso(new Date());
   const who = $("who"); who.innerHTML = "";
   visible().forEach(p => {
     const c = document.createElement("span"); c.className = "chip" + (selWho.has(p.key) ? " sel" : ""); c.title = p.name;
@@ -218,26 +203,12 @@ function render() {
     div.innerHTML = `<span class="bar" style="background:${col[0]}"></span><div><div class="t">${esc(e.type)} · ${esc(w)}</div>
       <div class="d">${esc(dayLabel(e.date))}, ${esc(e.from)}–${esc(endTime(e.from, e.dur))}${e.note ? " · " + esc(e.note) : ""}</div></div>`;
     const b = document.createElement("button"); b.textContent = "Löschen";
-    b.onclick = async () => { if (!confirm("Eintrag löschen?")) return; st = await api("delete", { id: e.id }); render(); };
+    b.onclick = async () => {
+      if (!confirm("Eintrag löschen?")) return;
+      st.entries = st.entries.filter(x => x.id !== e.id); render();   // sofort weg
+      st = await api("delete", { id: e.id }); render(); setTimeout(shot, 6000);
+    };
     div.appendChild(b); $("list").appendChild(div);
-  });
-  let h = "<tr><th>Mitarbeiter</th><th>Am TV</th>" + week.map(d => `<th>${esc(d.label)}</th>`).join("") + "</tr>";
-  (st.people || []).forEach(p => {
-    const hid = (st.hidden || []).includes(p.key);
-    h += `<tr style="${hid ? "opacity:.55" : ""}"><td><b>${esc(ini(p.name))}</b> ${esc(p.name)}</td>
-      <td><button class="tog ${hid ? "weg" : "da"}" data-hide="${esc(p.key)}" data-h="${hid ? 1 : 0}">${hid ? "aus" : "an"}</button></td>`;
-    week.forEach(d => {
-      const away = ((st.absent || {})[d.date] || []).includes(p.key);
-      h += `<td class="${d.date < today ? "past" : ""}"><button class="tog ${away ? "weg" : "da"}" data-d="${d.date}" data-k="${esc(p.key)}" data-a="${away ? 1 : 0}">${away ? "✗" : "✓"}</button></td>`;
-    });
-    h += "</tr>";
-  });
-  $("plan").innerHTML = h;
-  $("plan").querySelectorAll("[data-d]").forEach(b => b.onclick = async () => {
-    st = await api("absent", { date: b.dataset.d, key: b.dataset.k, absent: b.dataset.a !== "1" }); render();
-  });
-  $("plan").querySelectorAll("[data-hide]").forEach(b => b.onclick = async () => {
-    st = await api("hidden", { key: b.dataset.hide, hidden: b.dataset.h !== "1" }); render();
   });
 }
 
@@ -247,18 +218,16 @@ async function addEntry() {
   if (!selWhat) { m.className = "msg err"; m.textContent = "Bitte auswählen, was gemacht wird."; return; }
   if (!$("day").value) { m.className = "msg err"; m.textContent = "In dieser Woche ist kein Tag mehr frei."; return; }
   try {
-    st = await api("add", { people: [...selWho], date: $("day").value, from: $("from").value, dur: +$("dur").value, type: selWhat, note: $("note").value });
+    const data = { people: [...selWho], date: $("day").value, from: $("from").value, dur: +$("dur").value, type: selWhat, note: $("note").value };
+    // sofort anzeigen, im Hintergrund speichern
+    st.entries = (st.entries || []).concat([Object.assign({ id: "neu" + Date.now() }, data)]).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
     selWho.clear(); selWhat = ""; $("note").value = ""; render();
     m.className = "msg ok"; m.textContent = "Eingetragen – erscheint in wenigen Sekunden am Fernseher.";
+    st = await api("add", data); render();
+    setTimeout(shot, 6000);
   } catch (e) { if (!/PIN/.test(e.message)) { m.className = "msg err"; m.textContent = e.message; } }
 }
 
-async function week(delta, absolute) {
-  const off = absolute ? delta : (st.weekOffset || 0) + delta;
-  try { st = await api("week", { offset: off }); render(); online(true, "Woche wird am Fernseher gewechselt …"); } catch (e) {}
-}
-
-async function reloadTv() { try { await api("reload"); online(true, "Fernseher lädt in wenigen Sekunden neu …"); } catch (e) {} }
 
 let shotAt = null;
 async function shot() {
@@ -274,7 +243,7 @@ setInterval(() => { $("shotage").textContent = shotAt ? "Stand " + shotAt.toLoca
 
 load(); shot();
 setInterval(load, 15000);
-setInterval(shot, 30000);
+setInterval(shot, 15000);
 </script>
 </body>
 </html>
