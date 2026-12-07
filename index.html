@@ -225,7 +225,7 @@ function render() {
     b.onclick = async () => {
       if (!confirm("Eintrag löschen?")) return;
       st.entries = st.entries.filter(x => x.id !== e.id); render();   // sofort weg
-      st = await api("delete", { id: e.id }); render(); setTimeout(shot, 6000);
+      st = await api("delete", { id: e.id }); render(); shotBurst();
     };
     div.appendChild(b); $("list").appendChild(div);
   });
@@ -237,7 +237,7 @@ async function change(action, data, applyLocal, el) {
   if (el) { if (el.dataset.busy) return; el.dataset.busy = "1"; el.classList.add("busy"); }
   applyLocal(); render();
   pending++;
-  try { const r = await api(action, data); if (--pending === 0) { st = r; render(); } }
+  try { const r = await api(action, data); if (--pending === 0) { st = r; render(); } shotBurst(); }
   catch (e) { pending--; online(false, "Nicht gespeichert: " + e.message); load(); }
 }
 
@@ -299,19 +299,30 @@ async function addEntry() {
     selWho.clear(); selWhat = ""; $("note").value = ""; render();
     m.className = "msg ok"; m.textContent = "Eingetragen – erscheint in wenigen Sekunden am Fernseher.";
     st = await api("add", data); render();
-    setTimeout(shot, 6000);
+    shotBurst();
   } catch (e) { if (!/PIN/.test(e.message)) { m.className = "msg err"; m.textContent = e.message; } }
 }
 
 
-let shotAt = null;
+let shotAt = null, burstTimer = null;
+/** Nach einer Änderung 25 Sekunden lang alle 2 Sekunden nach einem neuen Bild schauen. */
+function shotBurst() {
+  clearInterval(burstTimer);
+  const until = Date.now() + 25000;
+  burstTimer = setInterval(() => { if (Date.now() > until) clearInterval(burstTimer); else shot(); }, 2000);
+}
 async function shot() {
   if (!pin) return;
   try {
     const s = await api("screen");
-    if (s.img) { const img = new Image(); img.src = "data:image/jpeg;base64," + s.img; const box = $("screen"); box.innerHTML = ""; box.appendChild(img); }
-    else $("screen").textContent = "Noch kein Bild vom Fernseher";
-    shotAt = s.at ? new Date(s.at) : null;
+    const at = s.at ? new Date(s.at) : null;
+    if (s.img && (!shotAt || !at || at.getTime() !== shotAt.getTime() || !$("screen").querySelector("img"))) {
+      // ohne Flackern: neues Bild erst laden, dann austauschen
+      const img = new Image();
+      img.onload = () => { const box = $("screen"); box.innerHTML = ""; box.appendChild(img); };
+      img.src = "data:image/jpeg;base64," + s.img;
+    } else if (!s.img) $("screen").textContent = "Noch kein Bild vom Fernseher";
+    shotAt = at;
   } catch (e) {}
 }
 setInterval(() => { $("shotage").textContent = shotAt ? "Stand " + shotAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""; }, 1000);
