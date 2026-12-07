@@ -51,6 +51,14 @@
   .tog.weg { background:#FCEBEB; border-color:#F09595; color:#791F1F; }
   .hint { font-size:12px; color:var(--muted); }
   #pinbox { position:fixed; inset:0; background:rgba(11,37,69,.92); display:flex; align-items:center; justify-content:center; z-index:10; }
+  .people { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .pchip { display:flex; align-items:center; gap:8px; padding:6px 12px; border-radius:18px; border:1px solid #c9ccd1; cursor:pointer; user-select:none; font-size:13px; background:#fff; }
+  .pchip.on { background:#EAF3DE; border-color:#97C459; color:#27500A; font-weight:600; }
+  .pchip .sw { width:28px; height:16px; border-radius:8px; background:#c9ccd1; position:relative; }
+  .pchip.on .sw { background:#639922; }
+  .pchip .sw::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:#fff; transition:left .15s; }
+  .pchip.on .sw::after { left:14px; }
+  .busy { opacity:.5; pointer-events:none; }
   #pinbox[hidden] { display:none; }
   #pinbox .card { width:320px; text-align:center; }
   #pinbox input { text-align:center; font-size:22px; letter-spacing:8px; margin:12px 0; }
@@ -113,6 +121,14 @@
     </div>
   </section>
 
+  <section class="card full">
+    <h2>Mitarbeiter <span class="hint">Ein Klick genügt – Änderungen sind in wenigen Sekunden am Fernseher</span></h2>
+    <div class="label" style="margin-top:0">Am Fernseher anzeigen</div>
+    <div class="people" id="people"></div>
+    <div class="label">Anwesenheit diese Woche <span class="hint">(✗ = nicht da, an dem Tag ausgeblendet)</span></div>
+    <table id="plan"></table>
+    <div style="margin-top:10px;text-align:right"><button onclick="resetWeek()">Woche zurücksetzen (alle da)</button></div>
+  </section>
 </main>
 
 <script>
@@ -159,7 +175,9 @@ function kw(dateStr) { const d = new Date(dateStr + "T12:00:00"); d.setDate(d.ge
 async function load() {
   if (!pin) { askPin(); return; }
   try {
-    st = await api("state");
+    const r = await api("state");
+    if (pending) return;   // gerade wird gespeichert – nichts überschreiben
+    st = r;
     const seen = st.tvSeen ? (Date.now() - new Date(st.tvSeen).getTime()) / 1000 : 1e9;
     online(seen < 90, seen < 90 ? "Fernseher online" : "Fernseher meldet sich nicht" + (st.tvSeen ? " (zuletzt " + new Date(st.tvSeen).toLocaleString("de-DE") + ")" : ""));
     render();
@@ -193,6 +211,7 @@ function render() {
     c.onclick = () => { selWhat = t; render(); };
     what.appendChild(c);
   });
+  renderPeople();
   const names = {}; (st.people || []).forEach(p => names[p.key] = p.name);
   const list = (st.entries || []).filter(e => e.date >= today);
   $("list").innerHTML = list.length ? "" : '<div class="hint">Noch keine Einträge.</div>';
@@ -210,6 +229,62 @@ function render() {
     };
     div.appendChild(b); $("list").appendChild(div);
   });
+}
+
+let pending = 0;
+/** Änderung sofort anzeigen, dann speichern; während des Speicherns keine weiteren Klicks auf dasselbe Feld. */
+async function change(action, data, applyLocal, el) {
+  if (el) { if (el.dataset.busy) return; el.dataset.busy = "1"; el.classList.add("busy"); }
+  applyLocal(); render();
+  pending++;
+  try { const r = await api(action, data); if (--pending === 0) { st = r; render(); } }
+  catch (e) { pending--; online(false, "Nicht gespeichert: " + e.message); load(); }
+}
+
+function renderPeople() {
+  const week = weekDays(), today = iso(new Date());
+  const box = $("people"); box.innerHTML = "";
+  (st.people || []).forEach(p => {
+    const shown = !(st.hidden || []).includes(p.key);
+    const c = document.createElement("span"); c.className = "pchip" + (shown ? " on" : "");
+    c.innerHTML = `<span class="sw"></span>${esc(p.name)}`;
+    c.onclick = () => change("hidden", { key: p.key, hidden: shown }, () => {
+      st.hidden = shown ? (st.hidden || []).concat([p.key]) : (st.hidden || []).filter(k => k !== p.key);
+    }, c);
+    box.appendChild(c);
+  });
+  if (!(st.people || []).length) box.innerHTML = '<span class="hint">Noch keine Mitarbeiter – der Fernseher meldet sie, sobald der Dispositionsmonitor läuft.</span>';
+  let h = "<tr><th>Mitarbeiter</th>" + week.map(d => `<th>${esc(d.label)}</th>`).join("") + "<th></th></tr>";
+  (st.people || []).forEach(p => {
+    const off = (st.hidden || []).includes(p.key);
+    h += `<tr${off ? ' style="opacity:.55"' : ''}><td><b>${esc(ini(p.name))}</b> ${esc(p.name)}${off ? ' <span class="hint">(am TV aus)</span>' : ''}</td>`;
+    week.forEach(d => {
+      const away = ((st.absent || {})[d.date] || []).includes(p.key);
+      h += `<td class="${d.date < today ? "past" : ""}"><button class="tog ${away ? "weg" : "da"}" data-d="${d.date}" data-k="${esc(p.key)}">${away ? "✗" : "✓"}</button></td>`;
+    });
+    h += `<td><button data-all="${esc(p.key)}" style="padding:3px 10px;font-size:12px">ganze Woche da</button></td></tr>`;
+  });
+  $("plan").innerHTML = h;
+  $("plan").querySelectorAll("[data-d]").forEach(b => b.onclick = () => {
+    const date = b.dataset.d, key = b.dataset.k, away = ((st.absent || {})[date] || []).includes(key);
+    change("absent", { date, key, absent: !away }, () => {
+      st.absent = st.absent || {}; const l = st.absent[date] || [];
+      st.absent[date] = away ? l.filter(k => k !== key) : l.concat([key]);
+    }, b);
+  });
+  $("plan").querySelectorAll("[data-all]").forEach(b => b.onclick = async () => {
+    const key = b.dataset.all;
+    for (const d of week) if (((st.absent || {})[d.date] || []).includes(key)) {
+      await change("absent", { date: d.date, key, absent: false }, () => { st.absent[d.date] = st.absent[d.date].filter(k => k !== key); });
+    }
+  });
+}
+
+async function resetWeek() {
+  if (!confirm("Alle Mitarbeiter für diese Woche auf „da“ setzen?")) return;
+  for (const d of weekDays()) for (const key of [...(((st.absent || {})[d.date]) || [])]) {
+    await change("absent", { date: d.date, key, absent: false }, () => { st.absent[d.date] = st.absent[d.date].filter(k => k !== key); });
+  }
 }
 
 async function addEntry() {
