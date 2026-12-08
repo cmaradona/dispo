@@ -83,7 +83,9 @@
     <div><h1>Jimbu Dispositionsmonitor</h1><div class="sub"><span id="dot" class="dot"></span><span id="status">verbinde …</span></div></div>
   </div>
   <div style="display:flex;gap:10px;align-items:center">
+    <span class="hint" id="appver"></span>
     <span class="hint" id="updmsg"></span>
+    <button class="ghost" id="updbtn" type="button">Nach Update suchen</button>
   </div>
 </header>
 
@@ -180,6 +182,20 @@ function tvStatus(seen) {
   }
   $("status").style.color = ""; $("status").style.fontWeight = "";
 }
+function showVersion() {
+  const m = /App ([\d.]+)/.exec(st.tvInfo || "");
+  let t = m ? "Fernseher: App " + m[1] : "";
+  if (st.updateReady && m && st.updateReady !== m[1]) t += " · Update " + st.updateReady + " bereit";
+  $("appver").textContent = t;
+}
+async function checkUpdate() {
+  const b = $("updbtn"); b.disabled = true;
+  try {
+    await api("check_update");
+    $("updmsg").textContent = "Fernseher prüft jetzt – Hinweis erscheint in 1–2 Min. am TV. Nach „Installieren“ die App wieder öffnen.";
+  } catch (e) { $("updmsg").textContent = "Fehler: " + e.message; }
+  setTimeout(() => { b.disabled = false; $("updmsg").textContent = ""; }, 120000);
+}
 function online(ok, text) { $("dot").className = "dot " + (ok ? "on" : "off"); $("status").textContent = text; }
 
 /** Woche wie am Fernseher: Montag der aktuellen Woche (sonntags die nächste) + Versatz */
@@ -201,6 +217,7 @@ async function load() {
     st = r;
     const seen = st.tvSeen ? (Date.now() - new Date(st.tvSeen).getTime()) / 1000 : 1e9;
     tvStatus(seen);
+    showVersion();
     render();
   } catch (e) { if (!/PIN/.test(e.message)) online(false, "Keine Verbindung: " + e.message); }
 }
@@ -346,6 +363,7 @@ async function shot() {
     shotAt = at;
   } catch (e) {}
 }
+$("updbtn").onclick = checkUpdate;
 setInterval(() => { if (st && st.tvSeen && !pending) tvStatus((Date.now() - new Date(st.tvSeen).getTime()) / 1000); }, 1000);
 setInterval(() => { $("shotage").textContent = shotAt ? "Stand " + shotAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""; }, 1000);
 
