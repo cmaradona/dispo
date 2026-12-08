@@ -136,7 +136,8 @@
 <script>
 const SUPABASE_URL = "https://sbzpwqpharheuflqgdik.supabase.co";
 const SUPABASE_KEY = "sb_publishable_7VNCAvcHGaQxta89lxQVGA_EMwaEiuD";   // öffentlicher Schlüssel, Daten nur mit PIN
-const COLORS = {"Zulassung":["#CECBF6","#26215C"],"Bahnhof-Fahrt":["#9FE1CB","#04342C"],"Werkstatt":["#F5C4B3","#4A1B0C"],"Übergabe Neufahrzeug":["#F4C0D1","#4B1528"],"Sonstiges":["#D3D1C7","#2C2C2A"]};
+const COLORS = {"Zulassung":["#CECBF6","#26215C"],"Bahnhof-Fahrt":["#9FE1CB","#04342C"],"Werkstatt":["#F5C4B3","#4A1B0C"],"Übergabe Neufahrzeug":["#F4C0D1","#4B1528"],"Schulung":["#C0DD97","#173404"],"Meeting":["#B5D4F4","#042C53"],"Sonstiges":["#D3D1C7","#2C2C2A"]};
+const ICONS = {"Zulassung":"📋","Bahnhof-Fahrt":"🚉","Werkstatt":"🔧","Übergabe Neufahrzeug":"🚐","Schulung":"🎓","Meeting":"👥","Sonstiges":"📌"};
 const TYPES = Object.keys(COLORS);
 const WD = ["Mo","Di","Mi","Do","Fr","Sa","So"];
 let pin = "", st = null, selWho = new Set(), selWhat = "";
@@ -244,7 +245,7 @@ function render() {
   const what = $("what"); what.innerHTML = "";
   TYPES.forEach(t => {
     const c = document.createElement("span"), col = COLORS[t];
-    c.className = "chip"; c.textContent = t;
+    c.className = "chip"; c.textContent = ICONS[t] + " " + t;
     c.style.cssText = `background:${col[0]};color:${col[1]};border-color:${selWhat === t ? col[1] : "transparent"};${selWhat === t ? "font-weight:700;box-shadow:0 0 0 2px " + col[1] : ""}`;
     c.onclick = () => { selWhat = t; render(); };
     what.appendChild(c);
@@ -257,7 +258,7 @@ function render() {
     const col = COLORS[e.type] || COLORS.Sonstiges;
     const w = (e.people || []).map(k => names[k] ? ini(names[k]) : k).join(", ");
     const div = document.createElement("div"); div.className = "entry";
-    div.innerHTML = `<span class="bar" style="background:${col[0]}"></span><div><div class="t">${esc(e.type)} · ${esc(w)}</div>
+    div.innerHTML = `<span class="bar" style="background:${col[0]}"></span><div><div class="t">${ICONS[e.type] || ""} ${esc(e.type)} · ${esc(w)}</div>
       <div class="d">${esc(dayLabel(e.date))}, ${esc(e.from)}–${esc(endTime(e.from, e.dur))}${e.note ? " · " + esc(e.note) : ""}</div></div>`;
     const b = document.createElement("button"); b.textContent = "Löschen";
     b.onclick = async () => {
