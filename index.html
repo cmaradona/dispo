@@ -159,6 +159,27 @@ function askPin(msg) { $("pinbox").hidden = false; $("pinmsg").textContent = msg
 function savePin() { pin = $("pin").value.trim(); try { localStorage.setItem("jimbuPin", pin); } catch (e) {} $("pinbox").hidden = true; load(); shot(); }
 $("pin").addEventListener("keydown", e => { if (e.key === "Enter") savePin(); });
 
+/** Arbeitszeit: Mo–Fr 9–17 Uhr, Sa 9–14 Uhr – nur dann ist ein stiller Fernseher ein Problem. */
+function workTime(d) {
+  const wd = d.getDay(), h = d.getHours() + d.getMinutes() / 60;
+  if (wd >= 1 && wd <= 5) return h >= 9 && h < 17;
+  if (wd === 6) return h >= 9 && h < 14;
+  return false;
+}
+function tvStatus(seen) {
+  const last = st.tvSeen ? new Date(st.tvSeen).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "nie";
+  if (seen < 90) {
+    const s = Math.max(1, Math.round(seen));
+    online(true, "Fernseher läuft · zuletzt vor " + (s < 60 ? s + " Sek." : Math.round(s / 60) + " Min."));
+  } else if (workTime(new Date())) {
+    online(false, "⚠ Fernseher meldet sich nicht – zuletzt " + last + ". Bitte Fernseher und App prüfen.");
+    $("status").style.color = "#A32D2D"; $("status").style.fontWeight = "600";
+    return;
+  } else {
+    online(false, "Feierabend – Fernseher aus (zuletzt " + last + ")");
+  }
+  $("status").style.color = ""; $("status").style.fontWeight = "";
+}
 function online(ok, text) { $("dot").className = "dot " + (ok ? "on" : "off"); $("status").textContent = text; }
 
 /** Woche wie am Fernseher: Montag der aktuellen Woche (sonntags die nächste) + Versatz */
@@ -179,7 +200,7 @@ async function load() {
     if (pending) return;   // gerade wird gespeichert – nichts überschreiben
     st = r;
     const seen = st.tvSeen ? (Date.now() - new Date(st.tvSeen).getTime()) / 1000 : 1e9;
-    online(seen < 90, seen < 90 ? "Fernseher online" : "Fernseher meldet sich nicht" + (st.tvSeen ? " (zuletzt " + new Date(st.tvSeen).toLocaleString("de-DE") + ")" : ""));
+    tvStatus(seen);
     render();
   } catch (e) { if (!/PIN/.test(e.message)) online(false, "Keine Verbindung: " + e.message); }
 }
@@ -325,6 +346,7 @@ async function shot() {
     shotAt = at;
   } catch (e) {}
 }
+setInterval(() => { if (st && st.tvSeen && !pending) tvStatus((Date.now() - new Date(st.tvSeen).getTime()) / 1000); }, 1000);
 setInterval(() => { $("shotage").textContent = shotAt ? "Stand " + shotAt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""; }, 1000);
 
 load(); shot();
