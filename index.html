@@ -97,7 +97,7 @@
 
   <section style="display:flex;flex-direction:column;gap:16px">
     <div class="card">
-      <h2>Neuer Eintrag</h2>
+      <h2><span id="formtitle">Neuer Eintrag</span> <a href="#" class="hint" id="editcancel" hidden onclick="cancelEdit();return false">Abbrechen</a></h2>
       <div class="label">WER?</div>
       <div class="chips" id="who"></div>
       <div class="label">WANN?</div>
@@ -114,12 +114,23 @@
       <div class="chips" id="what"></div>
       <div class="label">Notiz (freiwillig)</div>
       <input type="text" id="note" maxlength="60" placeholder="z. B. Kennzeichen oder Kunde">
-      <button class="primary big" style="width:100%;margin-top:12px" onclick="addEntry()">Eintragen</button>
+      <button class="primary big" style="width:100%;margin-top:12px" onclick="addEntry()" id="savebtn">Eintragen</button>
       <div class="msg" id="formmsg"></div>
     </div>
     <div class="card">
       <h2>Eigene Einträge</h2>
       <div id="list"><div class="hint">Noch keine Einträge.</div></div>
+    </div>
+    <div class="card">
+      <h2>Liveticker <span class="hint">Laufschrift unten am Fernseher – nur an Tagen mit Meldung</span></h2>
+      <input type="text" id="ticktext" maxlength="140" placeholder="z. B. Lieferung Ducato ca. 11 Uhr – Hof freihalten">
+      <div class="row3" style="margin-top:8px;grid-template-columns:1fr auto auto;align-items:center">
+        <select id="tickday"></select>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap"><input type="checkbox" id="tickurgent"> Dringend (rot)</label>
+        <button class="primary" onclick="addTicker()">Hinzufügen</button>
+      </div>
+      <div class="msg" id="tickmsg"></div>
+      <div id="ticklist"></div>
     </div>
   </section>
 
@@ -186,6 +197,8 @@ function tvStatus(seen) {
 function showVersion() {
   const m = /App ([\d.]+)/.exec(st.tvInfo || "");
   let t = m ? "Fernseher: App " + m[1] : "";
+  const h = /Helfer (\S+)/.exec(st.tvInfo || "");
+  if (h && h[1] !== "eingebaut") t += " · Helfer " + h[1];
   if (st.updateReady && m && st.updateReady !== m[1]) t += " · Update " + st.updateReady + " bereit";
   $("appver").textContent = t;
 }
@@ -241,6 +254,7 @@ function render() {
   const day = $("day"), keep = day.value; day.innerHTML = "";
   week.filter(d => d.date >= today).forEach(d => day.insertAdjacentHTML("beforeend", `<option value="${d.date}">${esc(d.label)}</option>`));
   if (keep && [...day.options].some(o => o.value === keep)) day.value = keep;
+  else if (keep && editId) ensureOption(day, keep, dayLabel(keep));
   if (!$("from").options.length) for (let i = 0; i <= 20; i++) { const t = String(8 + Math.floor(i / 2)).padStart(2, "0") + ":" + (i % 2 ? "30" : "00"); $("from").insertAdjacentHTML("beforeend", `<option ${t === "10:00" ? "selected" : ""}>${t}</option>`); }
   const what = $("what"); what.innerHTML = "";
   TYPES.forEach(t => {
@@ -260,14 +274,79 @@ function render() {
     const div = document.createElement("div"); div.className = "entry";
     div.innerHTML = `<span class="bar" style="background:${col[0]}"></span><div><div class="t">${ICONS[e.type] || ""} ${esc(e.type)} · ${esc(w)}</div>
       <div class="d">${esc(dayLabel(e.date))}, ${esc(e.from)}–${esc(endTime(e.from, e.dur))}${e.note ? " · " + esc(e.note) : ""}</div></div>`;
-    const b = document.createElement("button"); b.textContent = "Löschen";
+    const ed = document.createElement("button"); ed.textContent = "Bearbeiten";
+    ed.onclick = () => startEdit(e);
+    const b = document.createElement("button"); b.textContent = "Löschen"; b.style.marginLeft = "6px";
     b.onclick = async () => {
       if (!confirm("Eintrag löschen?")) return;
+      if (editId === e.id) cancelEdit();
       st.entries = st.entries.filter(x => x.id !== e.id); render();   // sofort weg
       st = await api("delete", { id: e.id }); render(); shotBurst();
     };
-    div.appendChild(b); $("list").appendChild(div);
+    if (editId === e.id) div.style.background = "#FFF6E5";
+    div.appendChild(ed); div.appendChild(b); $("list").appendChild(div);
   });
+  renderTicker();
+}
+
+// ---- Liveticker
+function renderTicker() {
+  const sel = $("tickday"), keep = sel.value; sel.innerHTML = "";
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(); d.setDate(d.getDate() + i);
+    if (d.getDay() === 0) continue;
+    const v = iso(d), lab = i === 0 ? "Heute" : i === 1 ? "Morgen" : dayLabel(v);
+    sel.insertAdjacentHTML("beforeend", `<option value="${v}">${esc(i < 2 ? lab + " (" + dayLabel(v) + ")" : lab)}</option>`);
+  }
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+  const list = st.tickerAll || [], today = iso(new Date());
+  $("ticklist").innerHTML = list.length ? "" : '<div class="hint" style="margin-top:8px">Keine Meldungen – am Fernseher ist kein Laufband zu sehen.</div>';
+  list.forEach(t => {
+    const div = document.createElement("div"); div.className = "entry";
+    div.innerHTML = `<span class="bar" style="background:${t.urgent ? "#E24B4A" : "#0B1B33"}"></span><div><div class="t">${t.urgent ? '<span style="color:#A32D2D">DRINGEND · </span>' : ""}${esc(t.text)}</div>
+      <div class="d">${t.date === today ? "Heute – läuft am Fernseher" : esc(dayLabel(t.date))}</div></div>`;
+    const b = document.createElement("button"); b.textContent = "Löschen";
+    b.onclick = async () => {
+      st.tickerAll = st.tickerAll.filter(x => x.id !== t.id); render();
+      try { st = await api("ticker_delete", { id: t.id }); render(); shotBurst(); } catch (e) { load(); }
+    };
+    div.appendChild(b); $("ticklist").appendChild(div);
+  });
+}
+async function addTicker() {
+  const m = $("tickmsg"), text = $("ticktext").value.trim(); m.className = "msg";
+  if (!text) { m.className = "msg err"; m.textContent = "Bitte einen Text eingeben."; return; }
+  try {
+    const data = { text, date: $("tickday").value, urgent: $("tickurgent").checked };
+    $("ticktext").value = ""; $("tickurgent").checked = false;
+    m.className = "msg ok"; m.textContent = data.date === iso(new Date()) ? "Gespeichert – läuft in wenigen Sekunden am Fernseher." : "Gespeichert – läuft an dem Tag am Fernseher.";
+    st = await api("ticker_add", data); render(); shotBurst();
+  } catch (e) { if (!/PIN/.test(e.message)) { m.className = "msg err"; m.textContent = e.message; } }
+}
+$("ticktext").addEventListener("keydown", e => { if (e.key === "Enter") addTicker(); });
+
+// ---- Einträge bearbeiten
+let editId = null;
+function ensureOption(sel, value, label) {
+  if (![...sel.options].some(o => o.value === value)) sel.insertAdjacentHTML("beforeend", `<option value="${esc(value)}">${esc(label || value)}</option>`);
+  sel.value = value;
+}
+function startEdit(e) {
+  editId = e.id;
+  selWho = new Set(e.people || []); selWhat = e.type;
+  render();
+  ensureOption($("day"), e.date, dayLabel(e.date));
+  ensureOption($("from"), e.from);
+  ensureOption($("dur"), String(e.dur), e.dur + " Min.");
+  $("note").value = e.note || "";
+  $("formtitle").textContent = "Eintrag bearbeiten"; $("savebtn").textContent = "Änderung speichern"; $("editcancel").hidden = false;
+  $("formmsg").className = "msg"; $("formmsg").textContent = "";
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function cancelEdit() {
+  editId = null; selWho.clear(); selWhat = ""; $("note").value = "";
+  $("formtitle").textContent = "Neuer Eintrag"; $("savebtn").textContent = "Eintragen"; $("editcancel").hidden = true;
+  render();
 }
 
 let pending = 0;
@@ -333,6 +412,14 @@ async function addEntry() {
   if (!$("day").value) { m.className = "msg err"; m.textContent = "In dieser Woche ist kein Tag mehr frei."; return; }
   try {
     const data = { people: [...selWho], date: $("day").value, from: $("from").value, dur: +$("dur").value, type: selWhat, note: $("note").value };
+    if (editId) {
+      const id = editId;
+      st.entries = (st.entries || []).map(x => x.id === id ? Object.assign({}, x, data) : x);
+      cancelEdit();
+      m.className = "msg ok"; m.textContent = "Geändert – erscheint in wenigen Sekunden am Fernseher.";
+      st = await api("update", Object.assign({ id }, data)); render(); shotBurst();
+      return;
+    }
     // sofort anzeigen, im Hintergrund speichern
     st.entries = (st.entries || []).concat([Object.assign({ id: "neu" + Date.now() }, data)]).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
     selWho.clear(); selWhat = ""; $("note").value = ""; render();
