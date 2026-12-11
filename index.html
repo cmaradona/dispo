@@ -147,8 +147,8 @@
 <script>
 const SUPABASE_URL = "https://sbzpwqpharheuflqgdik.supabase.co";
 const SUPABASE_KEY = "sb_publishable_7VNCAvcHGaQxta89lxQVGA_EMwaEiuD";   // öffentlicher Schlüssel, Daten nur mit PIN
-const COLORS = {"Zulassung":["#CECBF6","#26215C"],"Bahnhof-Fahrt":["#9FE1CB","#04342C"],"Werkstatt":["#F5C4B3","#4A1B0C"],"Übergabe Neufahrzeug":["#F4C0D1","#4B1528"],"Schulung":["#C0DD97","#173404"],"Meeting":["#B5D4F4","#042C53"],"Sonstiges":["#D3D1C7","#2C2C2A"]};
-const ICONS = {"Zulassung":"📋","Bahnhof-Fahrt":"🚉","Werkstatt":"🔧","Übergabe Neufahrzeug":"🚐","Schulung":"🎓","Meeting":"👥","Sonstiges":"📌"};
+const COLORS = {"Zulassung":["#CECBF6","#26215C"],"Bahnhof-Fahrt":["#9FE1CB","#04342C"],"Werkstatt":["#F5C4B3","#4A1B0C"],"Übergabe Neufahrzeug":["#F4C0D1","#4B1528"],"Schulung":["#C0DD97","#173404"],"Meeting":["#B5D4F4","#042C53"],"Übergabe":["#7FCB8F","#0B3B17"],"Rückgabe":["#F5C542","#3D2E00"],"Sonstiges":["#D3D1C7","#2C2C2A"]};
+const ICONS = {"Zulassung":"📋","Bahnhof-Fahrt":"🚉","Werkstatt":"🔧","Übergabe Neufahrzeug":"🚐","Schulung":"🎓","Meeting":"👥","Übergabe":"🔑","Rückgabe":"↩️","Sonstiges":"📌"};
 const TYPES = Object.keys(COLORS);
 const WD = ["Mo","Di","Mi","Do","Fr","Sa","So"];
 let pin = "", st = null, selWho = new Set(), selWhat = "";
