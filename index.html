@@ -138,9 +138,11 @@
     <h2>Mitarbeiter <span class="hint">Ein Klick genügt – Änderungen sind in wenigen Sekunden am Fernseher</span></h2>
     <div class="label" style="margin-top:0">Am Fernseher anzeigen</div>
     <div class="people" id="people"></div>
-    <div class="label">Anwesenheit <span class="hint">(✗ = nicht da, an dem Tag ausgeblendet)</span></div>
+    <div class="label" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Arbeitsplan
+      <span class="hint">(✓ arbeitet · ✗ frei = an dem Tag keine Spalte am Fernseher)</span>
+      <span style="margin-left:auto;display:flex;gap:6px"><button id="pw0" onclick="setPlanWeek(0)"></button><button id="pw1" onclick="setPlanWeek(1)"></button></span></div>
     <table id="plan"></table>
-    <div style="margin-top:10px;text-align:right"><button onclick="resetWeek()">Alle zurücksetzen (alle da)</button></div>
+    <div style="margin-top:10px;text-align:right"><button onclick="resetWeek()">Ganze Woche: alle arbeiten</button></div>
   </section>
 </main>
 
@@ -213,13 +215,20 @@ async function checkUpdate() {
 function online(ok, text) { $("dot").className = "dot " + (ok ? "on" : "off"); $("status").textContent = text; }
 
 /** Tage wie am Fernseher: gestern (ausgegraut), heute und die nächsten Arbeitstage – Sonntag zählt nicht */
-function weekDays() {
+/** Montag (12 Uhr) der aktuellen Woche + off Wochen */
+function mondayPlus(off) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off); return d; }
+function kw(d) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const w = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - w); return Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 864e5 + 1) / 7); }
+/** Arbeitsplan: Montag–Samstag der gewählten Woche (0 = diese, 1 = nächste) */
+let planWeek = 0;
+function planDays(off) { const m = mondayPlus(off); return [0, 1, 2, 3, 4, 5].map(i => { const x = new Date(m); x.setDate(m.getDate() + i); return { date: iso(x), label: dayLabel(iso(x)) }; }); }
+function setPlanWeek(w) { planWeek = w; renderPeople(); }
+/** Eigene Einträge: ab heute bis Samstag in 4 Wochen (so weit kann man am Fernseher blättern), ohne Sonntag */
+function entryDays() {
   const d = new Date(); d.setHours(12, 0, 0, 0);
-  const y = new Date(d); y.setDate(y.getDate() - 1);
-  if (y.getDay() === 0) y.setDate(y.getDate() - 1);
-  const list = [y];
-  while (list.length < 6) { if (d.getDay() !== 0) list.push(new Date(d)); d.setDate(d.getDate() + 1); }
-  return list.map(x => ({ date: iso(x), label: dayLabel(iso(x)) }));
+  const end = mondayPlus(4); end.setDate(end.getDate() + 5);
+  const list = [];
+  for (; d <= end; d.setDate(d.getDate() + 1)) if (d.getDay() !== 0) list.push({ date: iso(d), label: dayLabel(iso(d)) });
+  return list;
 }
 function kw(dateStr) { const d = new Date(dateStr + "T12:00:00"); d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7)); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / 864e5 - 3 + ((w1.getDay() + 6) % 7)) / 7); }
 
@@ -242,7 +251,7 @@ function endTime(from, dur) { const [h, m] = from.split(":").map(Number); const 
 function dayLabel(date) { const d = new Date(date + "T12:00:00"); return WD[(d.getDay() + 6) % 7] + ", " + date.slice(8, 10) + "." + date.slice(5, 7) + "."; }
 
 function render() {
-  const week = weekDays(), today = iso(new Date());
+  const week = entryDays(), today = iso(new Date());
   const who = $("who"); who.innerHTML = "";
   visible().forEach(p => {
     const c = document.createElement("span"); c.className = "chip" + (selWho.has(p.key) ? " sel" : ""); c.title = p.name;
@@ -360,7 +369,10 @@ async function change(action, data, applyLocal, el) {
 }
 
 function renderPeople() {
-  const week = weekDays(), today = iso(new Date());
+  const week = planDays(planWeek), today = iso(new Date());
+  [0, 1].forEach(w => { const b = $("pw" + w), m = mondayPlus(w);
+    b.textContent = (w ? "Nächste Woche" : "Diese Woche") + " · KW " + kw(m);
+    b.className = planWeek === w ? "primary" : ""; b.style.cssText = "padding:4px 12px;font-size:13px"; });
   const box = $("people"); box.innerHTML = "";
   (st.people || []).forEach(p => {
     const shown = !(st.hidden || []).includes(p.key);
@@ -378,9 +390,9 @@ function renderPeople() {
     h += `<tr${off ? ' style="opacity:.55"' : ''}><td><b>${esc(ini(p.name))}</b> ${esc(p.name)}${off ? ' <span class="hint">(am TV aus)</span>' : ''}</td>`;
     week.forEach(d => {
       const away = ((st.absent || {})[d.date] || []).includes(p.key);
-      h += `<td class="${d.date < today ? "past" : ""}"><button class="tog ${away ? "weg" : "da"}" data-d="${d.date}" data-k="${esc(p.key)}">${away ? "✗" : "✓"}</button></td>`;
+      h += `<td class="${d.date < today ? "past" : ""}"><button class="tog ${away ? "weg" : "da"}" title="${away ? "frei" : "arbeitet"}" data-d="${d.date}" data-k="${esc(p.key)}">${away ? "✗" : "✓"}</button></td>`;
     });
-    h += `<td><button data-all="${esc(p.key)}" style="padding:3px 10px;font-size:12px">alle Tage da</button></td></tr>`;
+    h += `<td><button data-all="${esc(p.key)}" style="padding:3px 10px;font-size:12px">ganze Woche</button></td></tr>`;
   });
   $("plan").innerHTML = h;
   $("plan").querySelectorAll("[data-d]").forEach(b => b.onclick = () => {
@@ -399,8 +411,8 @@ function renderPeople() {
 }
 
 async function resetWeek() {
-  if (!confirm("Alle Mitarbeiter für diese Tage auf „da“ setzen?")) return;
-  for (const d of weekDays()) for (const key of [...(((st.absent || {})[d.date]) || [])]) {
+  if (!confirm("Für diese Woche alle Mitarbeiter auf „arbeitet“ setzen?")) return;
+  for (const d of planDays(planWeek)) for (const key of [...(((st.absent || {})[d.date]) || [])]) {
     await change("absent", { date: d.date, key, absent: false }, () => { st.absent[d.date] = st.absent[d.date].filter(k => k !== key); });
   }
 }
