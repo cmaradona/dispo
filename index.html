@@ -61,7 +61,7 @@
   .busy { opacity:.5; pointer-events:none; }
   #pinbox[hidden] { display:none; }
   #pinbox .card { width:320px; text-align:center; }
-  #pinbox input { text-align:center; font-size:22px; letter-spacing:8px; margin:12px 0; }
+  #pinbox input { text-align:center; font-size:22px; letter-spacing:4px; margin:12px 0; }
   @media (max-width: 1000px) { main { grid-template-columns:1fr; } }
 </style>
 </head>
@@ -70,8 +70,8 @@
   <div class="card">
     <div class="logo" style="margin:0 auto 10px">J</div>
     <b>Jimbu Dispositionsmonitor</b>
-    <div class="hint">Gemeinsame PIN für das Dispo-Team</div>
-    <input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
+    <div class="hint">Gemeinsame PIN für das Dispo-Team (8–16 Zeichen)</div>
+    <input id="pin" type="password" maxlength="16" autocomplete="off">
     <button class="primary big" style="width:100%" onclick="savePin()">Anmelden</button>
     <div id="pinmsg" class="msg err"></div>
   </div>
