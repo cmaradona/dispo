@@ -154,7 +154,7 @@
     <div class="people" id="people"></div>
     <div class="label" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Arbeitsplan
       <span class="hint">(✓ arbeitet · ✗ frei = an dem Tag keine Spalte am Fernseher)</span>
-      <span style="margin-left:auto;display:flex;gap:6px"><button id="pw0" onclick="setPlanWeek(0)"></button><button id="pw1" onclick="setPlanWeek(1)"></button></span></div>
+      <span id="pweeks" style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"></span></div>
     <table id="plan"></table>
     <div style="margin-top:10px;text-align:right"><button onclick="resetWeek()">Ganze Woche: alle arbeiten</button></div>
   </section>
@@ -420,9 +420,12 @@ async function change(action, data, applyLocal, el) {
 
 function renderPeople() {
   const week = planDays(planWeek), today = iso(new Date());
-  [0, 1].forEach(w => { const b = $("pw" + w), m = mondayPlus(w);
-    b.textContent = (w ? "Nächste Woche" : "Diese Woche") + " · KW " + kw(iso(m));
-    b.className = planWeek === w ? "primary" : ""; b.style.cssText = "padding:4px 12px;font-size:13px"; });
+  // Arbeitsplan bis 4 Wochen im Voraus (so weit kann man am Fernseher blättern)
+  const pw = $("pweeks"); pw.innerHTML = "";
+  [0, 1, 2, 3, 4].forEach(w => { const m = mondayPlus(w), b = document.createElement("button");
+    b.textContent = (w === 0 ? "Diese Woche · " : "") + "KW " + kw(iso(m)) + (w ? " · ab " + iso(m).slice(8, 10) + "." + iso(m).slice(5, 7) + "." : "");
+    b.className = planWeek === w ? "primary" : ""; b.style.cssText = "padding:4px 12px;font-size:13px";
+    b.onclick = () => setPlanWeek(w); pw.appendChild(b); });
   const box = $("people"); box.innerHTML = "";
   (st.people || []).forEach(p => {
     const shown = !(st.hidden || []).includes(p.key);
