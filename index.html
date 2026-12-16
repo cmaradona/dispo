@@ -217,7 +217,6 @@ function online(ok, text) { $("dot").className = "dot " + (ok ? "on" : "off"); $
 /** Tage wie am Fernseher: gestern (ausgegraut), heute und die nächsten Arbeitstage – Sonntag zählt nicht */
 /** Montag (12 Uhr) der aktuellen Woche + off Wochen */
 function mondayPlus(off) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off); return d; }
-function kw(d) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const w = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - w); return Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 864e5 + 1) / 7); }
 /** Arbeitsplan: Montag–Samstag der gewählten Woche (0 = diese, 1 = nächste) */
 let planWeek = 0;
 function planDays(off) { const m = mondayPlus(off); return [0, 1, 2, 3, 4, 5].map(i => { const x = new Date(m); x.setDate(m.getDate() + i); return { date: iso(x), label: dayLabel(iso(x)) }; }); }
@@ -371,7 +370,7 @@ async function change(action, data, applyLocal, el) {
 function renderPeople() {
   const week = planDays(planWeek), today = iso(new Date());
   [0, 1].forEach(w => { const b = $("pw" + w), m = mondayPlus(w);
-    b.textContent = (w ? "Nächste Woche" : "Diese Woche") + " · KW " + kw(m);
+    b.textContent = (w ? "Nächste Woche" : "Diese Woche") + " · KW " + kw(iso(m));
     b.className = planWeek === w ? "primary" : ""; b.style.cssText = "padding:4px 12px;font-size:13px"; });
   const box = $("people"); box.innerHTML = "";
   (st.people || []).forEach(p => {
