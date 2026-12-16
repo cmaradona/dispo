@@ -132,6 +132,20 @@
       <div class="msg" id="tickmsg"></div>
       <div id="ticklist"></div>
     </div>
+    <div class="card">
+      <h2>Betrieb geschlossen <span class="hint">Betriebsferien, Brückentage – am Fernseher ohne Spalten</span></h2>
+      <div class="row3" style="grid-template-columns:1fr 1fr;gap:8px">
+        <label class="hint">von<br><input type="date" id="clfrom"></label>
+        <label class="hint">bis<br><input type="date" id="clto"></label>
+      </div>
+      <div class="row3" style="margin-top:8px;grid-template-columns:1fr auto;align-items:center">
+        <input type="text" id="cllabel" maxlength="40" list="cllabels" placeholder="Bezeichnung, z. B. Betriebsferien">
+        <button class="primary" onclick="addClosed()">Eintragen</button>
+      </div>
+      <datalist id="cllabels"><option value="Betriebsferien"><option value="Brückentag"><option value="Feiertag"><option value="Betrieb geschlossen"></datalist>
+      <div class="msg" id="clmsg"></div>
+      <div id="cllist"></div>
+    </div>
   </section>
 
   <section class="card full">
@@ -260,7 +274,7 @@ function render() {
   });
   if (!visible().length) who.innerHTML = '<span class="hint">Noch keine Mitarbeiter – der Fernseher meldet sie, sobald der Dispositionsmonitor läuft.</span>';
   const day = $("day"), keep = day.value; day.innerHTML = "";
-  week.filter(d => d.date >= today).forEach(d => day.insertAdjacentHTML("beforeend", `<option value="${d.date}">${esc(d.label)}</option>`));
+  week.filter(d => d.date >= today).forEach(d => day.insertAdjacentHTML("beforeend", `<option value="${d.date}">${esc(d.label)}${closedOn(d.date) ? " – " + esc(closedOn(d.date)) : ""}</option>`));
   if (keep && [...day.options].some(o => o.value === keep)) day.value = keep;
   else if (keep && editId) ensureOption(day, keep, dayLabel(keep));
   if (!$("from").options.length) for (let i = 0; i <= 20; i++) { const t = String(8 + Math.floor(i / 2)).padStart(2, "0") + ":" + (i % 2 ? "30" : "00"); $("from").insertAdjacentHTML("beforeend", `<option ${t === "10:00" ? "selected" : ""}>${t}</option>`); }
@@ -295,6 +309,7 @@ function render() {
     div.appendChild(ed); div.appendChild(b); $("list").appendChild(div);
   });
   renderTicker();
+  renderClosed();
 }
 
 // ---- Liveticker
@@ -332,6 +347,42 @@ async function addTicker() {
   } catch (e) { if (!/PIN/.test(e.message)) { m.className = "msg err"; m.textContent = e.message; } }
 }
 $("ticktext").addEventListener("keydown", e => { if (e.key === "Enter") addTicker(); });
+
+// ---- Betrieb geschlossen
+function closedOn(date) { return (st.closed || {})[date] || null; }
+function renderClosed() {
+  const days = Object.keys(st.closed || {}).sort(), today = iso(new Date()), groups = [];
+  days.forEach(d => {   // aufeinanderfolgende Tage mit gleicher Bezeichnung zusammenfassen
+    const g = groups[groups.length - 1], prev = g && new Date(g.to + "T12:00:00");
+    if (prev) prev.setDate(prev.getDate() + 1);
+    if (g && iso(prev) === d && g.label === st.closed[d]) g.to = d; else groups.push({ from: d, to: d, label: st.closed[d] });
+  });
+  const list = groups.filter(g => g.to >= today);
+  $("cllist").innerHTML = list.length ? "" : '<div class="hint" style="margin-top:8px">Keine geschlossenen Tage eingetragen.</div>';
+  list.forEach(g => {
+    const div = document.createElement("div"); div.className = "entry";
+    div.innerHTML = `<span class="bar" style="background:#888780"></span><div><div class="t">${esc(g.label)}</div>
+      <div class="d">${g.from === g.to ? esc(dayLabel(g.from)) : esc(dayLabel(g.from)) + " – " + esc(dayLabel(g.to))}</div></div>`;
+    const b = document.createElement("button"); b.textContent = "Löschen";
+    b.onclick = async () => {
+      if (!confirm(`„${g.label}“ löschen?`)) return;
+      try { st = await api("closed_delete", { from: g.from, to: g.to }); render(); shotBurst(); } catch (e) { load(); }
+    };
+    div.appendChild(b); $("cllist").appendChild(div);
+  });
+}
+async function addClosed() {
+  const m = $("clmsg"), from = $("clfrom").value, to = $("clto").value || $("clfrom").value; m.className = "msg";
+  if (!from) { m.className = "msg err"; m.textContent = "Bitte ein Datum wählen."; return; }
+  if (to < from) { m.className = "msg err"; m.textContent = "„bis“ liegt vor „von“."; return; }
+  try {
+    st = await api("closed_add", { from, to, label: $("cllabel").value.trim() || "Betrieb geschlossen" });
+    $("clfrom").value = ""; $("clto").value = ""; $("cllabel").value = "";
+    m.className = "msg ok"; m.textContent = "Gespeichert – der Fernseher zeigt die Tage in wenigen Sekunden als geschlossen.";
+    render(); shotBurst();
+  } catch (e) { if (!/PIN/.test(e.message)) { m.className = "msg err"; m.textContent = e.message; } }
+}
+$("clfrom").addEventListener("change", () => { if (!$("clto").value || $("clto").value < $("clfrom").value) $("clto").value = $("clfrom").value; });
 
 // ---- Einträge bearbeiten
 let editId = null;
@@ -383,12 +434,13 @@ function renderPeople() {
     box.appendChild(c);
   });
   if (!(st.people || []).length) box.innerHTML = '<span class="hint">Noch keine Mitarbeiter – der Fernseher meldet sie, sobald der Dispositionsmonitor läuft.</span>';
-  let h = "<tr><th>Mitarbeiter</th>" + week.map(d => `<th>${esc(d.label)}</th>`).join("") + "<th></th></tr>";
+  let h = "<tr><th>Mitarbeiter</th>" + week.map(d => `<th>${esc(d.label)}${closedOn(d.date) ? `<br><span class="hint" style="color:#5F5E5A">${esc(closedOn(d.date))}</span>` : ""}</th>`).join("") + "<th></th></tr>";
   (st.people || []).forEach(p => {
     const off = (st.hidden || []).includes(p.key);
     h += `<tr${off ? ' style="opacity:.55"' : ''}><td><b>${esc(ini(p.name))}</b> ${esc(p.name)}${off ? ' <span class="hint">(am TV aus)</span>' : ''}</td>`;
     week.forEach(d => {
       const away = ((st.absent || {})[d.date] || []).includes(p.key);
+      if (closedOn(d.date)) { h += `<td class="${d.date < today ? "past" : ""}" style="background:#F1EFE8;text-align:center;color:#888780">–</td>`; return; }
       h += `<td class="${d.date < today ? "past" : ""}"><button class="tog ${away ? "weg" : "da"}" title="${away ? "frei" : "arbeitet"}" data-d="${d.date}" data-k="${esc(p.key)}">${away ? "✗" : "✓"}</button></td>`;
     });
     h += `<td><button data-all="${esc(p.key)}" style="padding:3px 10px;font-size:12px">ganze Woche</button></td></tr>`;
@@ -411,7 +463,7 @@ function renderPeople() {
 
 async function resetWeek() {
   if (!confirm("Für diese Woche alle Mitarbeiter auf „arbeitet“ setzen?")) return;
-  for (const d of planDays(planWeek)) for (const key of [...(((st.absent || {})[d.date]) || [])]) {
+  for (const d of planDays(planWeek)) for (const key of [...(((st.absent || {})[d.date]) || [])].filter(k => k[0] !== "!")) {
     await change("absent", { date: d.date, key, absent: false }, () => { st.absent[d.date] = st.absent[d.date].filter(k => k !== key); });
   }
 }
