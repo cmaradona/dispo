@@ -153,7 +153,7 @@
     <div class="label" style="margin-top:0">Am Fernseher anzeigen</div>
     <div class="people" id="people"></div>
     <div class="label" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Arbeitsplan
-      <span class="hint">(✓ arbeitet · ✗ frei = an dem Tag keine Spalte am Fernseher)</span>
+      <span class="hint">(✓ arbeitet · ✗ frei = an dem Tag keine Spalte am Fernseher · „am TV aus“: nur an ✓-Tagen)</span>
       <span id="pweeks" style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"></span></div>
     <table id="plan"></table>
     <div style="margin-top:10px;text-align:right"><button onclick="resetWeek()">Ganze Woche: alle arbeiten</button></div>
@@ -440,21 +440,30 @@ function renderPeople() {
   let h = "<tr><th>Mitarbeiter</th>" + week.map(d => `<th>${esc(d.label)}${closedOn(d.date) ? `<br><span class="hint" style="color:#5F5E5A">${esc(closedOn(d.date))}</span>` : ""}</th>`).join("") + "<th></th></tr>";
   (st.people || []).forEach(p => {
     const off = (st.hidden || []).includes(p.key);
-    h += `<tr${off ? ' style="opacity:.55"' : ''}><td><b>${esc(ini(p.name))}</b> ${esc(p.name)}${off ? ' <span class="hint">(am TV aus)</span>' : ''}</td>`;
+    h += `<tr${off ? ' style="background:#FAFAF8"' : ''}><td${off ? ' style="opacity:.6"' : ''}><b>${esc(ini(p.name))}</b> ${esc(p.name)}${off ? ' <span class="hint">(am TV aus – nur an ✓-Tagen)</span>' : ''}</td>`;
     week.forEach(d => {
-      const away = ((st.absent || {})[d.date] || []).includes(p.key);
+      const day = (st.absent || {})[d.date] || [];
+      // am Fernseher ausgeschaltet: standardmäßig frei, ✓ = an diesem Tag doch da („+key“)
+      const away = off ? !day.includes("+" + p.key) : day.includes(p.key);
       if (closedOn(d.date)) { h += `<td class="${d.date < today ? "past" : ""}" style="background:#F1EFE8;text-align:center;color:#888780">–</td>`; return; }
-      h += `<td class="${d.date < today ? "past" : ""}"><button class="tog ${away ? "weg" : "da"}" title="${away ? "frei" : "arbeitet"}" data-d="${d.date}" data-k="${esc(p.key)}">${away ? "✗" : "✓"}</button></td>`;
+      h += `<td class="${d.date < today ? "past" : ""}"><button class="tog ${away ? "weg" : "da"}" title="${away ? "frei" : "arbeitet"}" data-d="${d.date}" data-k="${esc(p.key)}" data-off="${off ? 1 : ""}"${off && away ? ' style="opacity:.45"' : ""}>${away ? "✗" : "✓"}</button></td>`;
     });
-    h += `<td><button data-all="${esc(p.key)}" style="padding:3px 10px;font-size:12px">ganze Woche</button></td></tr>`;
+    h += off ? `<td><button data-none="${esc(p.key)}" style="padding:3px 10px;font-size:12px">ganze Woche frei</button></td></tr>`
+             : `<td><button data-all="${esc(p.key)}" style="padding:3px 10px;font-size:12px">ganze Woche</button></td></tr>`;
   });
   $("plan").innerHTML = h;
   $("plan").querySelectorAll("[data-d]").forEach(b => b.onclick = () => {
-    const date = b.dataset.d, key = b.dataset.k, away = ((st.absent || {})[date] || []).includes(key);
+    const date = b.dataset.d, key = (b.dataset.off ? "+" : "") + b.dataset.k, away = ((st.absent || {})[date] || []).includes(key);
     change("absent", { date, key, absent: !away }, () => {
       st.absent = st.absent || {}; const l = st.absent[date] || [];
       st.absent[date] = away ? l.filter(k => k !== key) : l.concat([key]);
     }, b);
+  });
+  $("plan").querySelectorAll("[data-none]").forEach(b => b.onclick = async () => {
+    const key = "+" + b.dataset.none;
+    for (const d of week) if (((st.absent || {})[d.date] || []).includes(key)) {
+      await change("absent", { date: d.date, key, absent: false }, () => { st.absent[d.date] = st.absent[d.date].filter(k => k !== key); });
+    }
   });
   $("plan").querySelectorAll("[data-all]").forEach(b => b.onclick = async () => {
     const key = b.dataset.all;
@@ -466,7 +475,7 @@ function renderPeople() {
 
 async function resetWeek() {
   if (!confirm("Für diese Woche alle Mitarbeiter auf „arbeitet“ setzen?")) return;
-  for (const d of planDays(planWeek)) for (const key of [...(((st.absent || {})[d.date]) || [])].filter(k => k[0] !== "!")) {
+  for (const d of planDays(planWeek)) for (const key of [...(((st.absent || {})[d.date]) || [])].filter(k => k[0] !== "!" && k[0] !== "+")) {
     await change("absent", { date: d.date, key, absent: false }, () => { st.absent[d.date] = st.absent[d.date].filter(k => k !== key); });
   }
 }
